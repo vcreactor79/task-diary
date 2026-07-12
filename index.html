@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Task Diary</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#7C6CE0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Task Diary">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  * { -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; padding: 0; background: #F3F1FB; font-family: 'Inter', sans-serif; }
+  @media (min-width: 641px) { body { padding: 24px; } }
+</style>
+</head>
+<body>
+
+<script>
+(function(){
+  if (typeof window.storage === 'undefined') {
+    var PREFIX = 'taskdiary:';
+    window.storage = {
+      async get(key){
+        var v = localStorage.getItem(PREFIX + key);
+        if (v === null) return null;
+        return { key: key, value: v, shared: false };
+      },
+      async set(key, value){
+        localStorage.setItem(PREFIX + key, value);
+        return { key: key, value: value, shared: false };
+      },
+      async delete(key){
+        localStorage.removeItem(PREFIX + key);
+        return { key: key, deleted: true, shared: false };
+      },
+      async list(prefix){
+        var keys = [];
+        for (var i = 0; i < localStorage.length; i++){
+          var k = localStorage.key(i);
+          if (k.indexOf(PREFIX) === 0){
+            var short = k.slice(PREFIX.length);
+            if (!prefix || short.indexOf(prefix) === 0) keys.push(short);
+          }
+        }
+        return { keys: keys, shared: false };
+      }
+    };
+  }
+})();
+</script>
+
+<div id="task-diary-root">
+<style>
+  #task-diary-root {
+    --paper: #FFFFFF;
+    --paper-2: #FAF9FF;
+    --rule: #ECE9F7;
+    --ink: #33344B;
+    --ink-dim: #9C9AB5;
+
+    --lavender: #ECE6FF;
+    --lavender-ink: #7C6CE0;
+    --mint: #DEFBEF;
+    --mint-ink: #3FB88B;
+    --peach: #FFEADD;
+    --peach-ink: #FF8C5A;
+    --sky: #E1F1FF;
+    --sky-ink: #4A9FE0;
+    --butter: #FFF6D6;
+    --butter-ink: #E0A63C;
+    --blush: #FFE5EE;
+    --blush-ink: #F0628A;
+
+    --company: #6C7FE0;
+    --company-bg: #ECEEFF;
+    --personal: #3FB88B;
+    --personal-bg: #E1FAF0;
+
+    --overdue: #F0546C;
+    --overdue-bg: #FFE4E9;
+    --soon: #E0A63C;
+    --soon-bg: #FFF3D9;
+    --done: #B7B4CF;
+
+    --font-display: 'Quicksand', 'Poppins', 'Pretendard', sans-serif;
+    --font-body: 'Inter', 'Pretendard', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-body);
+    border-radius: 16px;
+    max-width: 1120px;
+    margin: 0 auto;
+    border: 1px solid var(--rule);
+    overflow: hidden;
+  }
+  #task-diary-root * { box-sizing: border-box; }
+
+  .td-header {
+    padding: 26px 30px 20px;
+    background: linear-gradient(135deg, var(--lavender) 0%, var(--sky) 100%);
+  }
+  .td-title {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 26px;
+    color: var(--ink);
+  }
+  .td-date { font-family: var(--font-mono); font-size: 12px; color: var(--ink-dim); margin-top: 4px; }
+
+  .td-summary { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+  .td-sum-chip {
+    background: rgba(255,255,255,0.75);
+    border-radius: 12px;
+    padding: 8px 14px;
+    font-size: 12px;
+    color: var(--ink-dim);
+  }
+  .td-sum-chip .td-sum-num { font-family: var(--font-mono); font-weight: 700; font-size: 16px; color: var(--ink); margin-right: 5px; }
+  .td-sum-chip.overdue .td-sum-num { color: var(--overdue); }
+  .td-sum-chip.soon .td-sum-num { color: var(--soon); }
+
+  .td-alert {
+    margin-top: 14px;
+    background: var(--overdue-bg);
+    color: var(--overdue);
+    border-radius: 12px;
+    padding: 10px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    display: none;
+    align-items: center;
+    gap: 8px;
+  }
+  .td-alert.show { display: flex; }
+
+  .td-body { padding: 22px 30px 28px; }
+
+  .td-form {
+    background: var(--paper-2);
+    border: 1px solid var(--rule);
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 20px;
+    display: grid;
+    grid-template-columns: 2fr 1fr 1.3fr 1fr 1fr auto;
+    gap: 10px;
+    align-items: end;
+  }
+  .td-field label { display: block; font-size: 10px; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 5px; font-weight: 600; }
+  .td-field input, .td-field select {
+    width: 100%;
+    background: var(--paper);
+    border: 1.5px solid var(--rule);
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-body);
+    font-size: 13px;
+  }
+  .td-field input:focus, .td-field select:focus { outline: none; border-color: var(--company); }
+  .td-add-btn {
+    background: var(--company);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    font-family: var(--font-display);
+    white-space: nowrap;
+  }
+  .td-add-btn:hover { filter: brightness(1.06); }
+
+  .td-tabrow { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+  .td-tabs { display: flex; gap: 6px; }
+  .td-tab {
+    background: var(--paper-2);
+    border: 1.5px solid var(--rule);
+    color: var(--ink-dim);
+    padding: 6px 15px;
+    border-radius: 20px;
+    font-size: 12px;
+    cursor: pointer;
+    font-family: var(--font-body);
+    font-weight: 600;
+  }
+  .td-tab.active.t-all { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .td-tab.active.t-company { background: var(--company); color: #fff; border-color: var(--company); }
+  .td-tab.active.t-personal { background: var(--personal); color: #fff; border-color: var(--personal); }
+  .td-tab.active.v-active { background: var(--peach-ink); color: #fff; border-color: var(--peach-ink); }
+
+  /* LIST VIEW */
+  .td-table { border: 1px solid var(--rule); border-radius: 14px; overflow: hidden; }
+  .td-row-head {
+    display: grid;
+    grid-template-columns: 30px 2.1fr 1fr 1.2fr 1.3fr 30px;
+    gap: 10px;
+    padding: 10px 16px;
+    background: var(--paper-2);
+    font-size: 10px;
+    color: var(--ink-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    font-weight: 700;
+  }
+  .td-row {
+    display: grid;
+    grid-template-columns: 30px 2.1fr 1fr 1.2fr 1.3fr 30px;
+    gap: 10px;
+    padding: 12px 16px;
+    align-items: center;
+    border-top: 1px solid var(--rule);
+    background: var(--paper);
+  }
+  .td-row.done { background: var(--paper-2); }
+  .td-row.done .td-task-title { text-decoration: line-through; color: var(--ink-dim); }
+  .td-row.is-overdue { background: var(--overdue-bg); }
+
+  .td-check {
+    width: 18px; height: 18px;
+    border: 2px solid var(--ink-dim);
+    border-radius: 50%;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px;
+    color: #fff;
+  }
+  .td-row.done .td-check { background: var(--personal); border-color: var(--personal); }
+
+  .td-task-title { font-size: 13.5px; font-weight: 500; }
+  .td-sub { font-size: 11px; color: var(--ink-dim); margin-top: 2px; }
+
+  .td-chip { font-size: 11px; padding: 3px 10px; border-radius: 12px; font-weight: 700; display: inline-block; }
+  .td-chip.company { background: var(--company-bg); color: var(--company); }
+  .td-chip.personal { background: var(--personal-bg); color: var(--personal); }
+
+  .td-due { font-family: var(--font-mono); font-size: 12px; }
+  .td-due-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 8px; font-weight: 700; }
+  .td-due-badge.overdue { background: var(--overdue-bg); color: var(--overdue); }
+  .td-due-badge.soon { background: var(--soon-bg); color: var(--soon); }
+  .td-due.none { color: var(--ink-dim); }
+  .td-weekday { font-size: 10px; color: var(--ink-dim); margin-top: 2px; }
+
+  .td-progress-wrap { display: flex; align-items: center; gap: 7px; }
+  .td-progress-bar { flex: 1; height: 7px; background: var(--rule); border-radius: 4px; overflow: hidden; cursor: pointer; }
+  .td-progress-fill { height: 100%; background: var(--company); border-radius: 4px; }
+  .td-row[data-type="personal"] .td-progress-fill { background: var(--personal); }
+  .td-progress-num { font-family: var(--font-mono); font-size: 11px; color: var(--ink-dim); width: 30px; text-align: right; }
+
+  .td-del { color: var(--ink-dim); cursor: pointer; font-size: 17px; text-align: center; }
+  .td-del:hover { color: var(--overdue); }
+
+  .td-empty { padding: 34px; text-align: center; color: var(--ink-dim); font-size: 13px; }
+
+  /* MATRIX VIEW */
+  .td-matrix { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .td-quad { border-radius: 16px; padding: 16px; min-height: 130px; }
+  .td-quad.q-do { background: var(--blush); }
+  .td-quad.q-plan { background: var(--butter); }
+  .td-quad.q-delegate { background: var(--sky); }
+  .td-quad.q-drop { background: var(--mint); }
+  .td-quad-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .td-quad-title { font-family: var(--font-display); font-weight: 700; font-size: 14px; }
+  .q-do .td-quad-title { color: var(--blush-ink); }
+  .q-plan .td-quad-title { color: var(--butter-ink); }
+  .q-delegate .td-quad-title { color: var(--sky-ink); }
+  .q-drop .td-quad-title { color: var(--mint-ink); }
+  .td-quad-sub { font-size: 10px; color: var(--ink-dim); margin-top: 1px; }
+  .td-quad-count { font-family: var(--font-mono); font-size: 11px; color: var(--ink-dim); }
+
+  .td-card {
+    background: rgba(255,255,255,0.8);
+    border-radius: 10px;
+    padding: 9px 11px;
+    margin-bottom: 7px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .td-card.done { opacity: 0.5; }
+  .td-card.done .td-card-title { text-decoration: line-through; }
+  .td-card-check {
+    width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--ink-dim); cursor: pointer; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; font-size: 9px; color: #fff;
+  }
+  .td-card.done .td-card-check { background: var(--personal); border-color: var(--personal); }
+  .td-card-body { flex: 1; min-width: 0; }
+  .td-card-title { font-size: 12.5px; }
+  .td-card-meta { display: flex; gap: 6px; margin-top: 3px; }
+  .td-mini-chip { font-size: 9px; padding: 1px 7px; border-radius: 8px; background: rgba(0,0,0,0.05); color: var(--ink-dim); font-weight: 600; }
+  .td-mini-chip.overdue { background: var(--overdue-bg); color: var(--overdue); }
+  .td-card-del { color: var(--ink-dim); cursor: pointer; font-size: 14px; flex-shrink: 0; }
+  .td-card-del:hover { color: var(--overdue); }
+
+  /* DAY VIEW */
+  .td-daycols { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; }
+  .td-daycol { background: var(--paper-2); border-radius: 14px; padding: 10px; min-height: 100px; }
+  .td-daycol-head { text-align: center; margin-bottom: 8px; }
+  .td-daycol-name { font-family: var(--font-display); font-weight: 700; font-size: 13px; }
+  .td-daycol-tag { font-size: 9px; color: var(--ink-dim); }
+  .td-daycol.is-today { outline: 2px solid var(--company); }
+
+  .td-footer-note { text-align: center; font-size: 11px; color: var(--ink-dim); margin-top: 18px; font-family: var(--font-display); }
+
+  /* DASHBOARD VIEW */
+  .td-dash-top { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 16px; }
+  .td-ring-card { border-radius: 16px; padding: 16px; display: flex; align-items: center; gap: 14px; }
+  .td-ring-card.all { background: var(--paper-2); }
+  .td-ring-card.company { background: var(--company-bg); }
+  .td-ring-card.personal { background: var(--personal-bg); }
+  .td-ring-label { font-family: var(--font-display); font-weight: 700; font-size: 13px; }
+  .td-ring-sub { font-size: 11px; color: var(--ink-dim); margin-top: 2px; }
+  .td-ring-pct { font-family: var(--font-mono); font-weight: 700; font-size: 15px; }
+
+  .td-dash-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; }
+  .td-panel { background: var(--paper-2); border-radius: 16px; padding: 16px 18px; }
+  .td-panel-title { font-family: var(--font-display); font-weight: 700; font-size: 13px; margin-bottom: 12px; }
+
+  .td-bar-row { margin-bottom: 12px; }
+  .td-bar-row:last-child { margin-bottom: 0; }
+  .td-bar-label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px; }
+  .td-bar-label .tag { color: var(--ink-dim); }
+  .td-bar-label .count { font-family: var(--font-mono); color: var(--ink-dim); }
+  .td-bar-track { height: 10px; background: var(--rule); border-radius: 6px; overflow: hidden; display: flex; }
+  .td-bar-fill.company { background: var(--company); }
+  .td-bar-fill.personal { background: var(--personal); }
+
+  .td-quad-bars { display: flex; flex-direction: column; gap: 10px; }
+  .td-qbar-label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+  .td-qbar-track { height: 9px; background: var(--rule); border-radius: 5px; overflow: hidden; }
+  .td-qbar-fill.do { background: var(--blush-ink); }
+  .td-qbar-fill.plan { background: var(--butter-ink); }
+  .td-qbar-fill.delegate { background: var(--sky-ink); }
+  .td-qbar-fill.drop { background: var(--mint-ink); }
+
+  .td-upcoming-item { display: flex; align-items: center; gap: 9px; padding: 7px 0; border-top: 1px solid var(--rule); }
+  .td-upcoming-item:first-child { border-top: none; }
+  .td-upcoming-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .td-upcoming-dot.do { background: var(--blush-ink); }
+  .td-upcoming-dot.plan { background: var(--butter-ink); }
+  .td-upcoming-dot.delegate { background: var(--sky-ink); }
+  .td-upcoming-dot.drop { background: var(--mint-ink); }
+  .td-upcoming-title { flex: 1; font-size: 12.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .td-upcoming-due { font-family: var(--font-mono); font-size: 11px; color: var(--ink-dim); flex-shrink: 0; }
+  .td-upcoming-due.overdue { color: var(--overdue); font-weight: 700; }
+  .td-upcoming-due.soon { color: var(--soon); font-weight: 700; }
+
+  /* MOBILE OPTIMIZATION */
+  @media (max-width: 640px) {
+    #task-diary-root { border-radius: 0; border: none; max-width: 100%; }
+    .td-header { padding: 18px 16px 16px; }
+    .td-title { font-size: 21px; }
+    .td-date { font-size: 11px; }
+    .td-summary { gap: 6px; margin-top: 12px; }
+    .td-sum-chip { padding: 6px 10px; font-size: 11px; }
+    .td-sum-chip .td-sum-num { font-size: 14px; }
+    .td-alert { font-size: 12px; padding: 9px 12px; }
+
+    .td-body { padding: 16px 12px 22px; }
+
+    /* form: stack to single column, bigger tap targets */
+    .td-form { grid-template-columns: 1fr; padding: 14px; gap: 12px; }
+    .td-field input, .td-field select { padding: 11px 10px; font-size: 15px; }
+    .td-add-btn { padding: 13px 16px; font-size: 14px; width: 100%; }
+
+    /* tabs: horizontal scroll instead of wrap/shrink */
+    .td-tabrow { flex-direction: column; gap: 8px; }
+    .td-tabs { overflow-x: auto; -webkit-overflow-scrolling: touch; flex-wrap: nowrap; padding-bottom: 2px; }
+    .td-tabs::-webkit-scrollbar { display: none; }
+    .td-tab { flex-shrink: 0; padding: 7px 13px; font-size: 12px; }
+
+    /* list view -> card layout */
+    .td-row-head { display: none; }
+    .td-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 10px;
+      padding: 13px 12px;
+    }
+    .td-row > *:nth-child(1) { order: 1; }
+    .td-row > *:nth-child(2) { order: 2; flex: 1 1 auto; min-width: 55%; }
+    .td-row > *:nth-child(6) { order: 3; margin-left: auto; }
+    .td-row > *:nth-child(3) { order: 4; }
+    .td-row > *:nth-child(4) { order: 5; }
+    .td-row > *:nth-child(5) { order: 6; flex: 1 1 100%; }
+    .td-check { width: 22px; height: 22px; font-size: 13px; }
+    .td-del { font-size: 20px; padding: 2px 6px; }
+    .td-task-title { font-size: 14px; }
+
+    /* matrix: single column stack */
+    .td-matrix { grid-template-columns: 1fr; gap: 12px; }
+    .td-card-check { width: 19px; height: 19px; }
+    .td-card-del { font-size: 17px; padding: 2px 4px; }
+
+    /* day view: horizontal scroll snap */
+    .td-daycols { display: flex; overflow-x: auto; gap: 10px; padding-bottom: 6px; -webkit-overflow-scrolling: touch; scroll-snap-type: x mandatory; }
+    .td-daycol { min-width: 150px; flex-shrink: 0; scroll-snap-align: start; }
+
+    /* dashboard: stack everything */
+    .td-dash-top { grid-template-columns: 1fr; gap: 10px; }
+    .td-ring-card { padding: 14px; }
+    .td-dash-grid { grid-template-columns: 1fr; }
+    .td-panel { padding: 14px; }
+
+    .td-footer-note { font-size: 10px; padding: 0 8px; }
+  }
+</style>
+
+<div class="td-header">
+  <div class="td-title">✨ Task Diary</div>
+  <div class="td-date" id="td-today"></div>
+  <div class="td-summary">
+    <div class="td-sum-chip overdue"><span class="td-sum-num" id="td-sum-overdue">0</span>기한 지남</div>
+    <div class="td-sum-chip soon"><span class="td-sum-num" id="td-sum-soon">0</span>3일 이내</div>
+    <div class="td-sum-chip"><span class="td-sum-num" id="td-sum-open">0</span>진행중</div>
+    <div class="td-sum-chip"><span class="td-sum-num" id="td-sum-done">0</span>완료</div>
+  </div>
+  <div class="td-alert" id="td-alert">⚠️ <span id="td-alert-text"></span></div>
+</div>
+
+<div class="td-body">
+
+  <div class="td-form">
+    <div class="td-field">
+      <label>할 일</label>
+      <input id="td-input-title" type="text" placeholder="예: 쿠팡 마진 계산기 배포" />
+    </div>
+    <div class="td-field">
+      <label>구분</label>
+      <select id="td-input-type">
+        <option value="company">회사업무</option>
+        <option value="personal">개인업무</option>
+      </select>
+    </div>
+    <div class="td-field">
+      <label>세부 카테고리</label>
+      <select id="td-input-sub"></select>
+    </div>
+    <div class="td-field">
+      <label>마감일</label>
+      <input id="td-input-due" type="date" />
+    </div>
+    <div class="td-field">
+      <label>중요도</label>
+      <select id="td-input-quad">
+        <option value="do">긴급+중요</option>
+        <option value="plan">중요(안급함)</option>
+        <option value="delegate">긴급(안중요)</option>
+        <option value="drop">여유될때</option>
+      </select>
+    </div>
+    <button class="td-add-btn" id="td-add-btn">+ 추가</button>
+  </div>
+
+  <div class="td-tabrow">
+    <div class="td-tabs" id="td-type-tabs">
+      <button class="td-tab active t-all" data-type="all">전체보기</button>
+      <button class="td-tab t-company" data-type="company">회사업무</button>
+      <button class="td-tab t-personal" data-type="personal">개인업무</button>
+    </div>
+    <div class="td-tabs" id="td-view-tabs">
+      <button class="td-tab active v-active" data-view="list">리스트</button>
+      <button class="td-tab" data-view="matrix">매트릭스</button>
+      <button class="td-tab" data-view="day">요일별</button>
+      <button class="td-tab" data-view="dashboard">대시보드</button>
+    </div>
+  </div>
+
+  <div id="td-view-list">
+    <div class="td-table">
+      <div class="td-row-head">
+        <div></div><div>할 일</div><div>구분</div><div>마감일</div><div>진행률</div><div></div>
+      </div>
+      <div id="td-rows"></div>
+    </div>
+  </div>
+
+  <div id="td-view-matrix" style="display:none;">
+    <div class="td-matrix">
+      <div class="td-quad q-do">
+        <div class="td-quad-head"><div><div class="td-quad-title">🔥 지금 바로 DO</div><div class="td-quad-sub">긴급하고 중요</div></div><div class="td-quad-count" id="td-count-do">0건</div></div>
+        <div id="td-list-do"></div>
+      </div>
+      <div class="td-quad q-plan">
+        <div class="td-quad-head"><div><div class="td-quad-title">🌱 일정 확보 PLAN</div><div class="td-quad-sub">중요하지만 안 급함 · 골든타임에</div></div><div class="td-quad-count" id="td-count-plan">0건</div></div>
+        <div id="td-list-plan"></div>
+      </div>
+      <div class="td-quad q-delegate">
+        <div class="td-quad-head"><div><div class="td-quad-title">⚡ 짧게 처리 QUICK</div><div class="td-quad-sub">급하지만 안 중요 · 자투리 시간</div></div><div class="td-quad-count" id="td-count-delegate">0건</div></div>
+        <div id="td-list-delegate"></div>
+      </div>
+      <div class="td-quad q-drop">
+        <div class="td-quad-head"><div><div class="td-quad-title">🌤 여유될 때 LATER</div><div class="td-quad-sub">안 급하고 안 중요</div></div><div class="td-quad-count" id="td-count-drop">0건</div></div>
+        <div id="td-list-drop"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="td-view-day" style="display:none;">
+    <div class="td-daycols" id="td-daycols"></div>
+  </div>
+
+  <div id="td-view-dashboard" style="display:none;">
+    <div class="td-dash-top">
+      <div class="td-ring-card all">
+        <svg width="56" height="56" viewBox="0 0 56 56"><circle cx="28" cy="28" r="24" fill="none" stroke="var(--rule)" stroke-width="7"/><circle id="td-ring-all" cx="28" cy="28" r="24" fill="none" stroke="var(--ink)" stroke-width="7" stroke-linecap="round" transform="rotate(-90 28 28)"/></svg>
+        <div><div class="td-ring-label">전체 완료율</div><div class="td-ring-pct" id="td-ring-all-pct">0%</div><div class="td-ring-sub" id="td-ring-all-sub"></div></div>
+      </div>
+      <div class="td-ring-card company">
+        <svg width="56" height="56" viewBox="0 0 56 56"><circle cx="28" cy="28" r="24" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="7"/><circle id="td-ring-company" cx="28" cy="28" r="24" fill="none" stroke="var(--company)" stroke-width="7" stroke-linecap="round" transform="rotate(-90 28 28)"/></svg>
+        <div><div class="td-ring-label">회사업무</div><div class="td-ring-pct" id="td-ring-company-pct">0%</div><div class="td-ring-sub" id="td-ring-company-sub"></div></div>
+      </div>
+      <div class="td-ring-card personal">
+        <svg width="56" height="56" viewBox="0 0 56 56"><circle cx="28" cy="28" r="24" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="7"/><circle id="td-ring-personal" cx="28" cy="28" r="24" fill="none" stroke="var(--personal)" stroke-width="7" stroke-linecap="round" transform="rotate(-90 28 28)"/></svg>
+        <div><div class="td-ring-label">개인업무</div><div class="td-ring-pct" id="td-ring-personal-pct">0%</div><div class="td-ring-sub" id="td-ring-personal-sub"></div></div>
+      </div>
+    </div>
+
+    <div class="td-dash-grid">
+      <div class="td-panel">
+        <div class="td-panel-title">카테고리별 진행 현황</div>
+        <div id="td-cat-bars"></div>
+      </div>
+      <div class="td-panel">
+        <div class="td-panel-title">중요도별 분포</div>
+        <div class="td-quad-bars" id="td-quad-bars"></div>
+        <div class="td-panel-title" style="margin-top:18px;">다가오는 마감 (7일 이내)</div>
+        <div id="td-upcoming"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="td-footer-note">마감일을 정하면 요일이 자동으로 계산돼요 · 진행률 막대를 클릭하면 그 지점까지 채워집니다</div>
+</div>
+</div>
+
+<script>
+(function(){
+  const SUBCATS = {
+    company: ['이메일 회신', 'Action', '팀원지시', '문서작성', '회의', '기타'],
+    personal: ['C - 병행수입', 'C - 농수산물위탁', 'C - 브랜드위탁', 'C - 아마존', 'C - 쇼피', 'S - SNS', 'S - Youtube', 'I - 주식투자', 'I - 코인투자', 'F - 가족', 'O - 기타']
+  };
+  const OLD_COMPANY_MAP = { '개발/설계':'Action', '팀 관리':'팀원지시', '회의/보고':'회의', '기타 업무':'기타' };
+  const OLD_PERSONAL_MAP = { '이커머스':'C - 병행수입', '투자':'I - 주식투자', '유튜브':'S - Youtube', '가족':'F - 가족', '기타':'O - 기타' };
+  const QUAD_LABEL = { do:'긴급+중요', plan:'중요', delegate:'긴급', drop:'여유' };
+  const WEEKDAYS = ['일','월','화','수','목','금','토'];
+  const WEEKDAY_TAG = { 0:'가족', 1:'송도·집중', 2:'서울·가족', 3:'회복일', 4:'송도·집중', 5:'서울·가족', 6:'가족' };
+
+  const STORAGE_KEY = 'tasks_v3';
+  const OLD_KEYS = ['tasks_v2', 'tasks_v1'];
+
+  let tasks = [];
+  let currentType = 'all';
+  let currentView = 'list';
+
+  const root = document.getElementById('task-diary-root');
+  const $ = (sel) => root.querySelector(sel);
+  const $$ = (sel) => root.querySelectorAll(sel);
+
+  function uid(){ return 't_' + Date.now() + '_' + Math.random().toString(36).slice(2,7); }
+  function todayStr(){ return new Date().toISOString().slice(0,10); }
+  function daysUntil(dateStr){
+    if (!dateStr) return null;
+    const today = new Date(todayStr() + 'T00:00:00');
+    const due = new Date(dateStr + 'T00:00:00');
+    return Math.round((due - today) / 86400000);
+  }
+  function weekdayOf(dateStr){
+    if (!dateStr) return null;
+    return new Date(dateStr + 'T00:00:00').getDay(); // 0=Sun
+  }
+
+  async function loadTasks(){
+    try {
+      const res = await window.storage.get(STORAGE_KEY);
+      tasks = res ? JSON.parse(res.value) : null;
+    } catch(e) { tasks = null; }
+
+    if (!tasks) {
+      let migrated = [];
+      try {
+        const v2 = await window.storage.get('tasks_v2');
+        const v2Tasks = v2 ? JSON.parse(v2.value) : [];
+        migrated = v2Tasks.map(t => {
+          let sub = t.sub;
+          if (t.type === 'company' && OLD_COMPANY_MAP[t.sub]) sub = OLD_COMPANY_MAP[t.sub];
+          if (t.type === 'company' && !SUBCATS.company.includes(sub)) sub = '기타';
+          if (t.type === 'personal' && !SUBCATS.personal.includes(sub)) sub = '기타';
+          const overdueGuess = t.due && daysUntil(t.due) < 0 && t.progress < 100;
+          return {
+            id: t.id || uid(),
+            title: t.title,
+            type: t.type || 'personal',
+            sub: sub || '기타',
+            due: t.due || null,
+            progress: t.progress || 0,
+            quad: overdueGuess ? 'do' : 'plan',
+            createdAt: t.createdAt || Date.now()
+          };
+        });
+      } catch(e) { /* no v2 */ }
+
+      if (migrated.length === 0) {
+        try {
+          const v1 = await window.storage.get('tasks_v1');
+          const v1Tasks = v1 ? JSON.parse(v1.value) : [];
+          migrated = v1Tasks.map(t => ({
+            id: t.id || uid(),
+            title: t.title,
+            type: t.cat === 'Otis' ? 'company' : 'personal',
+            sub: '기타',
+            due: null,
+            progress: t.done ? 100 : 0,
+            quad: t.quad || 'plan',
+            createdAt: t.createdAt || Date.now()
+          }));
+        } catch(e) { /* no v1 */ }
+      }
+      tasks = migrated;
+    }
+    normalizeSubs();
+    render();
+  }
+
+  function normalizeSubs(){
+    let changed = false;
+    tasks.forEach(t => {
+      if (t.type === 'company' && !SUBCATS.company.includes(t.sub)) {
+        t.sub = OLD_COMPANY_MAP[t.sub] || '기타';
+        changed = true;
+      }
+      if (t.type === 'personal' && !SUBCATS.personal.includes(t.sub)) {
+        t.sub = OLD_PERSONAL_MAP[t.sub] || 'O - 기타';
+        changed = true;
+      }
+    });
+    if (changed) saveTasks();
+  }
+
+  async function saveTasks(){
+    try { await window.storage.set(STORAGE_KEY, JSON.stringify(tasks)); }
+    catch(e) { console.error('저장 실패', e); }
+  }
+
+  function populateSubcats(){
+    const type = $('#td-input-type').value;
+    const subSelect = $('#td-input-sub');
+    subSelect.innerHTML = '';
+    SUBCATS[type].forEach(s => {
+      const opt = document.createElement('option');
+      opt.value = s; opt.textContent = s;
+      subSelect.appendChild(opt);
+    });
+  }
+
+  function dueInfo(t){
+    if (!t.due) return { label: '—', cls: 'none', badge: null };
+    const diff = daysUntil(t.due);
+    const label = t.due.slice(5).replace('-', '/');
+    if (t.progress < 100) {
+      if (diff < 0) return { label, cls: 'overdue', badge: `D+${Math.abs(diff)}` };
+      if (diff <= 3) return { label, cls: 'soon', badge: diff === 0 ? 'D-day' : `D-${diff}` };
+    }
+    return { label, cls: '', badge: null };
+  }
+
+  function filteredTasks(){
+    let list = tasks.slice();
+    if (currentType !== 'all') list = list.filter(t => t.type === currentType);
+    return list;
+  }
+
+  function rowEl(t){
+    const row = document.createElement('div');
+    const di = dueInfo(t);
+    row.className = 'td-row' + (t.progress >= 100 ? ' done' : '') + (di.cls === 'overdue' ? ' is-overdue' : '');
+    row.setAttribute('data-type', t.type);
+    row.innerHTML = `
+      <div class="td-check">${t.progress >= 100 ? '✓' : ''}</div>
+      <div>
+        <div class="td-task-title"></div>
+        <div class="td-sub"></div>
+      </div>
+      <div><span class="td-chip ${t.type}">${t.type === 'company' ? '회사' : '개인'}</span></div>
+      <div>
+        ${di.badge ? `<span class="td-due-badge ${di.cls}">${di.cls === 'overdue' ? '⚠' : '⏰'} ${di.label} (${di.badge})</span>` : `<span class="td-due ${di.cls}">${di.label}</span>`}
+        ${t.due ? `<div class="td-weekday">${WEEKDAYS[weekdayOf(t.due)]}요일 · ${WEEKDAY_TAG[weekdayOf(t.due)]}</div>` : ''}
+      </div>
+      <div class="td-progress-wrap">
+        <div class="td-progress-bar"><div class="td-progress-fill" style="width:${t.progress}%"></div></div>
+        <div class="td-progress-num">${t.progress}%</div>
+      </div>
+      <div class="td-del">×</div>
+    `;
+    row.querySelector('.td-task-title').textContent = t.title;
+    row.querySelector('.td-sub').textContent = t.sub || '';
+    row.querySelector('.td-check').onclick = () => { t.progress = t.progress >= 100 ? 0 : 100; saveTasks(); render(); };
+    const bar = row.querySelector('.td-progress-bar');
+    bar.onclick = (e) => {
+      const rect = bar.getBoundingClientRect();
+      const pct = Math.round(((e.clientX - rect.left) / rect.width) * 100);
+      t.progress = Math.max(0, Math.min(100, pct));
+      saveTasks(); render();
+    };
+    row.querySelector('.td-del').onclick = () => { tasks = tasks.filter(x => x.id !== t.id); saveTasks(); render(); };
+    return row;
+  }
+
+  function cardEl(t){
+    const el = document.createElement('div');
+    const di = dueInfo(t);
+    el.className = 'td-card' + (t.progress >= 100 ? ' done' : '');
+    el.innerHTML = `
+      <div class="td-card-check">${t.progress >= 100 ? '✓' : ''}</div>
+      <div class="td-card-body">
+        <div class="td-card-title"></div>
+        <div class="td-card-meta">
+          <span class="td-mini-chip">${t.type === 'company' ? '회사' : '개인'}·${t.sub}</span>
+          ${t.due ? `<span class="td-mini-chip ${di.cls === 'overdue' ? 'overdue' : ''}">${di.label}${di.badge ? ' '+di.badge : ''}</span>` : ''}
+        </div>
+      </div>
+      <div class="td-card-del">×</div>
+    `;
+    el.querySelector('.td-card-title').textContent = t.title;
+    el.querySelector('.td-card-check').onclick = () => { t.progress = t.progress >= 100 ? 0 : 100; saveTasks(); render(); };
+    el.querySelector('.td-card-del').onclick = () => { tasks = tasks.filter(x => x.id !== t.id); saveTasks(); render(); };
+    return el;
+  }
+
+  function render(){
+    $('#td-today').textContent = new Date().toLocaleDateString('ko-KR', { year:'numeric', month:'long', day:'numeric', weekday:'long' });
+
+    const open = tasks.filter(t => t.progress < 100);
+    const overdueList = open.filter(t => t.due && daysUntil(t.due) < 0);
+    const soon = open.filter(t => t.due && daysUntil(t.due) >= 0 && daysUntil(t.due) <= 3).length;
+    $('#td-sum-overdue').textContent = overdueList.length;
+    $('#td-sum-soon').textContent = soon;
+    $('#td-sum-open').textContent = open.length;
+    $('#td-sum-done').textContent = tasks.length - open.length;
+
+    const alertBox = $('#td-alert');
+    if (overdueList.length > 0) {
+      alertBox.classList.add('show');
+      const names = overdueList.slice(0,3).map(t => t.title).join(', ');
+      $('#td-alert-text').textContent = `기한이 지난 일이 ${overdueList.length}건 있어요: ${names}${overdueList.length > 3 ? ' 외' : ''}`;
+    } else {
+      alertBox.classList.remove('show');
+    }
+
+    $('#td-view-dashboard').style.display = 'none';
+
+    if (currentView === 'list') {
+      $('#td-view-list').style.display = '';
+      $('#td-view-matrix').style.display = 'none';
+      $('#td-view-day').style.display = 'none';
+
+      let list = filteredTasks();
+      list.sort((a,b) => {
+        if ((a.progress>=100) !== (b.progress>=100)) return (a.progress>=100) ? 1 : -1;
+        const da = a.due ? new Date(a.due) : new Date('9999-12-31');
+        const db = b.due ? new Date(b.due) : new Date('9999-12-31');
+        return da - db;
+      });
+      const container = $('#td-rows');
+      container.innerHTML = '';
+      if (list.length === 0) container.innerHTML = '<div class="td-empty">할 일이 없습니다. 위에서 추가해보세요.</div>';
+      else list.forEach(t => container.appendChild(rowEl(t)));
+
+    } else if (currentView === 'matrix') {
+      $('#td-view-list').style.display = 'none';
+      $('#td-view-matrix').style.display = '';
+      $('#td-view-day').style.display = 'none';
+
+      const list = filteredTasks();
+      ['do','plan','delegate','drop'].forEach(q => {
+        const items = list.filter(t => t.quad === q).sort((a,b) => a.progress - b.progress);
+        $('#td-count-' + q).textContent = items.filter(t=>t.progress<100).length + '건';
+        const holder = $('#td-list-' + q);
+        holder.innerHTML = '';
+        if (items.length === 0) holder.innerHTML = '<div class="td-empty" style="padding:12px;">비어있음</div>';
+        else items.forEach(t => holder.appendChild(cardEl(t)));
+      });
+
+    } else if (currentView === 'day') {
+      $('#td-view-list').style.display = 'none';
+      $('#td-view-matrix').style.display = 'none';
+      $('#td-view-day').style.display = '';
+
+      const list = filteredTasks();
+      const cols = $('#td-daycols');
+      cols.innerHTML = '';
+      const todayWd = new Date().getDay();
+      // order: 월화수목금토일
+      const order = [1,2,3,4,5,6,0];
+      order.forEach(wd => {
+        const col = document.createElement('div');
+        col.className = 'td-daycol' + (wd === todayWd ? ' is-today' : '');
+        col.innerHTML = `<div class="td-daycol-head"><div class="td-daycol-name">${WEEKDAYS[wd]}</div><div class="td-daycol-tag">${WEEKDAY_TAG[wd]}</div></div>`;
+        const items = list.filter(t => t.due && weekdayOf(t.due) === wd).sort((a,b) => new Date(a.due) - new Date(b.due));
+        if (items.length === 0) col.innerHTML += '<div class="td-empty" style="padding:10px 4px;font-size:11px;">—</div>';
+        else items.forEach(t => col.appendChild(cardEl(t)));
+        cols.appendChild(col);
+      });
+      const unscheduled = list.filter(t => !t.due);
+      if (unscheduled.length > 0) {
+        const col = document.createElement('div');
+        col.className = 'td-daycol';
+        col.innerHTML = `<div class="td-daycol-head"><div class="td-daycol-name">미정</div><div class="td-daycol-tag">마감일 없음</div></div>`;
+        unscheduled.forEach(t => col.appendChild(cardEl(t)));
+        cols.appendChild(col);
+      }
+
+    } else if (currentView === 'dashboard') {
+      $('#td-view-list').style.display = 'none';
+      $('#td-view-matrix').style.display = 'none';
+      $('#td-view-day').style.display = 'none';
+      $('#td-view-dashboard').style.display = '';
+      renderDashboard();
+    }
+  }
+
+  function setRing(id, pct){
+    const circle = $('#' + id);
+    const r = 24;
+    const circumference = 2 * Math.PI * r;
+    const offset = circumference * (1 - pct / 100);
+    circle.style.strokeDasharray = circumference;
+    circle.style.strokeDashoffset = offset;
+  }
+
+  function renderDashboard(){
+    const all = tasks;
+    const company = tasks.filter(t => t.type === 'company');
+    const personal = tasks.filter(t => t.type === 'personal');
+
+    function pctDone(list){
+      if (list.length === 0) return 0;
+      return Math.round(list.filter(t => t.progress >= 100).length / list.length * 100);
+    }
+    const allPct = pctDone(all), compPct = pctDone(company), persPct = pctDone(personal);
+    setRing('td-ring-all', allPct); setRing('td-ring-company', compPct); setRing('td-ring-personal', persPct);
+    $('#td-ring-all-pct').textContent = allPct + '%';
+    $('#td-ring-company-pct').textContent = compPct + '%';
+    $('#td-ring-personal-pct').textContent = persPct + '%';
+    $('#td-ring-all-sub').textContent = `${all.filter(t=>t.progress>=100).length}/${all.length}건 완료`;
+    $('#td-ring-company-sub').textContent = `${company.filter(t=>t.progress>=100).length}/${company.length}건 완료`;
+    $('#td-ring-personal-sub').textContent = `${personal.filter(t=>t.progress>=100).length}/${personal.length}건 완료`;
+
+    // category bars
+    const catHolder = $('#td-cat-bars');
+    catHolder.innerHTML = '';
+    [['company', SUBCATS.company], ['personal', SUBCATS.personal]].forEach(([type, subs]) => {
+      subs.forEach(sub => {
+        const items = tasks.filter(t => t.type === type && t.sub === sub);
+        if (items.length === 0) return;
+        const doneCount = items.filter(t => t.progress >= 100).length;
+        const donePct = Math.round(doneCount / items.length * 100);
+        const row = document.createElement('div');
+        row.className = 'td-bar-row';
+        row.innerHTML = `
+          <div class="td-bar-label"><span>${type === 'company' ? '🏢' : '🏠'} ${sub}</span><span class="count">${doneCount}/${items.length}</span></div>
+          <div class="td-bar-track"><div class="td-bar-fill ${type}" style="width:${donePct}%"></div></div>
+        `;
+        catHolder.appendChild(row);
+      });
+    });
+    if (catHolder.innerHTML === '') catHolder.innerHTML = '<div class="td-empty" style="padding:10px;">데이터가 없습니다</div>';
+
+    // quadrant distribution
+    const qHolder = $('#td-quad-bars');
+    qHolder.innerHTML = '';
+    const totalOpen = tasks.filter(t => t.progress < 100).length || 1;
+    ['do','plan','delegate','drop'].forEach(q => {
+      const count = tasks.filter(t => t.quad === q && t.progress < 100).length;
+      const pct = Math.round(count / totalOpen * 100);
+      const row = document.createElement('div');
+      row.innerHTML = `
+        <div class="td-qbar-label"><span>${QUAD_LABEL[q]}</span><span class="count" style="font-family:var(--font-mono);color:var(--ink-dim);">${count}건</span></div>
+        <div class="td-qbar-track"><div class="td-qbar-fill ${q}" style="width:${pct}%;height:100%;"></div></div>
+      `;
+      qHolder.appendChild(row);
+    });
+
+    // upcoming deadlines (7 days)
+    const upHolder = $('#td-upcoming');
+    upHolder.innerHTML = '';
+    const upcoming = tasks
+      .filter(t => t.progress < 100 && t.due && daysUntil(t.due) <= 7)
+      .sort((a,b) => new Date(a.due) - new Date(b.due));
+    if (upcoming.length === 0) {
+      upHolder.innerHTML = '<div class="td-empty" style="padding:10px 0;">7일 이내 마감이 없습니다</div>';
+    } else {
+      upcoming.forEach(t => {
+        const diff = daysUntil(t.due);
+        const cls = diff < 0 ? 'overdue' : (diff <= 3 ? 'soon' : '');
+        const label = diff < 0 ? `D+${Math.abs(diff)}` : (diff === 0 ? 'D-day' : `D-${diff}`);
+        const item = document.createElement('div');
+        item.className = 'td-upcoming-item';
+        item.innerHTML = `
+          <div class="td-upcoming-dot ${t.quad}"></div>
+          <div class="td-upcoming-title"></div>
+          <div class="td-upcoming-due ${cls}">${label}</div>
+        `;
+        item.querySelector('.td-upcoming-title').textContent = t.title;
+        upHolder.appendChild(item);
+      });
+    }
+  }
+
+  function addTask(){
+    const titleInput = $('#td-input-title');
+    const title = titleInput.value.trim();
+    if (!title) { titleInput.focus(); return; }
+    tasks.unshift({
+      id: uid(),
+      title,
+      type: $('#td-input-type').value,
+      sub: $('#td-input-sub').value,
+      due: $('#td-input-due').value || null,
+      progress: 0,
+      quad: $('#td-input-quad').value,
+      createdAt: Date.now()
+    });
+    titleInput.value = '';
+    $('#td-input-due').value = '';
+    titleInput.focus();
+    saveTasks();
+    render();
+  }
+
+  function init(){
+    populateSubcats();
+    $('#td-input-type').addEventListener('change', populateSubcats);
+    $('#td-add-btn').onclick = addTask;
+    $('#td-input-title').addEventListener('keydown', (e) => { if (e.key === 'Enter') addTask(); });
+
+    $$('#td-type-tabs .td-tab').forEach(b => b.onclick = () => {
+      currentType = b.dataset.type;
+      $$('#td-type-tabs .td-tab').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      render();
+    });
+    $$('#td-view-tabs .td-tab').forEach(b => b.onclick = () => {
+      currentView = b.dataset.view;
+      $$('#td-view-tabs .td-tab').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      $('#td-type-tabs').style.display = (currentView === 'dashboard') ? 'none' : 'flex';
+      render();
+    });
+
+    loadTasks();
+  }
+
+  init();
+})();
+</script>
+
+
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+
+</body>
+</html>
